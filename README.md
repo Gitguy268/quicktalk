@@ -2,11 +2,8 @@
 
 A quiet place for your voice. Local-first desktop dictation and meeting notes, built with Rust, Tauri 2, and Svelte 5.
 
-<!-- live-links -->
 **Project page:** [gitguy268.github.io/quicktalk](https://gitguy268.github.io/quicktalk/) · [quicktalk-pied.vercel.app](https://quicktalk-pied.vercel.app)
-<!-- /live-links -->
 
-<!-- run-steps:start -->
 ## Run it locally, step by step
 
 1. **Install** [Node.js](https://nodejs.org) 22 or newer, current stable [Rust](https://rustup.rs), Python 3, Git, CMake and a C++ toolchain. macOS also needs Apple's command line tools.
@@ -32,7 +29,6 @@ A quiet place for your voice. Local-first desktop dictation and meeting notes, b
    ```
 
 5. **In the app,** choose Settings → Speech models → Everyday → Download, then press `Cmd/Ctrl+Shift+Space` to dictate.
-<!-- run-steps:end -->
 
 ## Install
 
