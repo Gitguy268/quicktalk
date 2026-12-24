@@ -11,7 +11,7 @@
     "test": "cargo test --manifest-path src-tauri/Cargo.toml"
   },
   "dependencies": {
-    "@tauri-apps/api": "^2.12.5",
+    "@tauri-apps/api": "^2.13.0",
     "lucide-svelte": "^1.0.1",
     "svelte": "^5.63.0"
   },
