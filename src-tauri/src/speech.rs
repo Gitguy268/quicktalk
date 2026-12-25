@@ -42,13 +42,58 @@ pub fn binary(app: &tauri::AppHandle, name: &str) -> Result<PathBuf, String> {
         "{name} is missing. Run the engine build script, then rebuild QuickTalk."
     ))
 }
-pub fn download(
+/// Every Apple silicon Mac has one.
+pub const NEURAL_ENGINE: bool = cfg!(all(target_os = "macos", target_arch = "aarch64"));
+
+/// Where whisper.cpp looks for the Core ML encoder of a built-in model.
+pub fn encoder_path(root: &Path, id: &str) -> Result<PathBuf, String> {
+    let (_, file) = MODELS
+        .iter()
+        .find(|(m, _)| *m == id)
+        .ok_or("This model has no Neural Engine version.")?;
+    let name = file.rsplit_once("-q").map_or(*file, |(name, _)| name);
+    Ok(root.join("models").join(format!("{name}-encoder.mlmodelc")))
+}
+pub fn remove_encoder(root: &Path, id: &str) -> Result<(), String> {
+    let path = encoder_path(root, id)?;
+    if path.exists() {
+        std::fs::remove_dir_all(path).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+pub fn download_encoder(
     root: &Path,
     id: &str,
-    app: &tauri::AppHandle,
     cancel: &AtomicBool,
+    progress: impl Fn(u64, u64),
 ) -> Result<(), String> {
-    let path = model_path(root, id)?;
+    let path = encoder_path(root, id)?;
+    let zip = path.with_extension("mlmodelc.zip");
+    let work = path.with_extension("unpacking");
+    download(&zip, cancel, progress)?;
+    let result = (|| {
+        let _ = std::fs::remove_dir_all(&work);
+        let out = Command::new("/usr/bin/ditto")
+            .arg("-xk")
+            .args([&zip, &work])
+            .output()
+            .map_err(|e| e.to_string())?;
+        if !out.status.success() {
+            return Err(String::from_utf8_lossy(&out.stderr).trim().to_string());
+        }
+        remove_encoder(root, id)?;
+        std::fs::rename(work.join(path.file_name().unwrap()), &path).map_err(|e| e.to_string())
+    })();
+    let _ = std::fs::remove_file(zip);
+    let _ = std::fs::remove_dir_all(work);
+    result
+}
+/// Downloads the file of that name from the whisper.cpp model repository.
+pub fn download(
+    path: &Path,
+    cancel: &AtomicBool,
+    progress: impl Fn(u64, u64),
+) -> Result<(), String> {
     std::fs::create_dir_all(path.parent().unwrap()).map_err(|e| e.to_string())?;
     let file = path.file_name().unwrap().to_string_lossy();
     let client = reqwest::blocking::Client::builder()
@@ -97,7 +142,7 @@ pub fn download(
             out.write_all(&buf[..n]).map_err(|e| e.to_string())?;
             received += n as u64;
             if last.elapsed() > Duration::from_millis(200) {
-                let _ = app.emit("download", json!({"received":received,"total":total}));
+                progress(received, total);
                 last = std::time::Instant::now();
             }
         }
@@ -106,7 +151,7 @@ pub fn download(
             return Err("Model checksum did not match. Please retry.".into());
         }
         drop(out);
-        std::fs::rename(&partial, &path).map_err(|e| e.to_string())?;
+        std::fs::rename(&partial, path).map_err(|e| e.to_string())?;
         Ok(())
     })();
     if result.is_err() {
@@ -338,4 +383,56 @@ pub fn transcribe_cloud(
     })();
     let _ = std::fs::remove_file(chunk);
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn encoder_sits_where_whisper_looks() {
+        for (id, name) in [
+            ("tiny", "ggml-tiny-encoder.mlmodelc"),
+            ("turbo", "ggml-large-v3-turbo-encoder.mlmodelc"),
+        ] {
+            let path = encoder_path(Path::new("/x"), id).unwrap();
+            assert_eq!(path, Path::new("/x/models").join(name));
+        }
+        assert!(encoder_path(Path::new("/x"), "hf-1").is_err());
+    }
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    #[test]
+    #[ignore = "downloads 46 MB from Hugging Face"]
+    fn real_encoder_download() {
+        let root = std::env::temp_dir().join(format!("quicktalk-ane-{}", uuid::Uuid::new_v4()));
+        let cancel = AtomicBool::new(false);
+        let model = model_path(&root, "tiny").unwrap();
+        let encoder = encoder_path(&root, "tiny").unwrap();
+        let files = || std::fs::read_dir(root.join("models")).unwrap().count();
+        download(&model, &cancel, |_, _| {}).unwrap();
+        let stop = AtomicBool::new(true);
+        assert!(download_encoder(&root, "tiny", &stop, |_, _| {}).is_err());
+        assert_eq!(files(), 1);
+        download_encoder(&root, "tiny", &cancel, |_, _| {}).unwrap();
+        assert!(encoder.join("coremldata.bin").is_file());
+        assert_eq!(files(), 2);
+        let engine = Path::new(env!("CARGO_MANIFEST_DIR")).join("binaries/whisper-cli");
+        if let (Some(wav), true) = (std::env::var_os("QUICKTALK_TEST_WAV"), engine.is_file()) {
+            for loaded in [true, false] {
+                let out = Command::new(&engine)
+                    .arg("-m")
+                    .arg(&model)
+                    .arg("-f")
+                    .arg(&wav)
+                    .args(["-ng", "-nt"])
+                    .output()
+                    .unwrap();
+                let log = String::from_utf8_lossy(&out.stderr);
+                let text = String::from_utf8_lossy(&out.stdout).to_lowercase();
+                assert_eq!(log.contains("Core ML model loaded"), loaded, "{log}");
+                assert!(text.contains("what your country can do for you"), "{text}");
+                remove_encoder(&root, "tiny").unwrap();
+            }
+        }
+        std::fs::remove_dir_all(root).unwrap();
+    }
 }

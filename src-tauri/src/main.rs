@@ -135,7 +135,7 @@ fn state_event(app: &tauri::AppHandle, phase: &str) {
 fn bootstrap(app: tauri::AppHandle) -> Result<Value, String> {
     let s = app.state::<State>();
     let settings = s.settings.lock().map_err(|e| e.to_string())?.clone();
-    let mut models:Vec<Value>=speech::MODELS.iter().map(|(id,_)|json!({"id":id,"installed":speech::model_path(&s.root,id).map(|p|p.exists()).unwrap_or(false)})).collect();
+    let mut models:Vec<Value>=speech::MODELS.iter().map(|(id,_)|json!({"id":id,"installed":speech::model_path(&s.root,id).map(|p|p.exists()).unwrap_or(false),"neural":speech::encoder_path(&s.root,id).map(|p|p.exists()).unwrap_or(false)})).collect();
     for model in hub::installed(&s.root)? {
         let mut value = serde_json::to_value(model).map_err(|e| e.to_string())?;
         value["installed"] = json!(true);
@@ -143,7 +143,7 @@ fn bootstrap(app: tauri::AppHandle) -> Result<Value, String> {
         models.push(value);
     }
     Ok(
-        json!({"settings":settings,"entries":store::list(&s.root)?,"models":models,"devices":audio::devices().unwrap_or_default(),"engine":speech::binary(&app,"whisper-cli").is_ok(),"platform":std::env::consts::OS,"phase":if s.recording.lock().unwrap().is_some(){"recording"}else if s.busy.load(Ordering::Relaxed){"processing"}else{"idle"}}),
+        json!({"settings":settings,"entries":store::list(&s.root)?,"models":models,"devices":audio::devices().unwrap_or_default(),"engine":speech::binary(&app,"whisper-cli").is_ok(),"neural_engine":speech::NEURAL_ENGINE,"platform":std::env::consts::OS,"phase":if s.recording.lock().unwrap().is_some(){"recording"}else if s.busy.load(Ordering::Relaxed){"processing"}else{"idle"}}),
     )
 }
 #[tauri::command]
@@ -442,15 +442,23 @@ fn retry(app: tauri::AppHandle, id: String) -> Result<(), String> {
     Ok(())
 }
 #[tauri::command]
-async fn download_model(app: tauri::AppHandle, id: String) -> Result<(), String> {
+async fn download_model(app: tauri::AppHandle, id: String, neural: bool) -> Result<(), String> {
     let a = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let s = a.state::<State>();
+        let path = speech::model_path(&s.root, &id)?;
         if s.download_busy.swap(true, Ordering::Relaxed) {
             return Err("A model download is already running".into());
         }
         s.download_cancel.store(false, Ordering::Relaxed);
-        let result = speech::download(&s.root, &id, &a, &s.download_cancel);
+        let progress = |received: u64, total: u64| {
+            let _ = a.emit("download", json!({"received":received,"total":total}));
+        };
+        let result = if neural {
+            speech::download_encoder(&s.root, &id, &s.download_cancel, progress)
+        } else {
+            speech::download(&path, &s.download_cancel, progress)
+        };
         s.download_busy.store(false, Ordering::Relaxed);
         result
     })
@@ -505,7 +513,7 @@ fn cancel_model_download(app: tauri::AppHandle) {
         .store(true, Ordering::Relaxed);
 }
 #[tauri::command]
-fn delete_model(app: tauri::AppHandle, id: String) -> Result<(), String> {
+fn delete_model(app: tauri::AppHandle, id: String, neural: bool) -> Result<(), String> {
     let s = app.state::<State>();
     if s.busy.load(Ordering::Relaxed) || s.download_busy.load(Ordering::Relaxed) {
         return Err("Wait until processing finishes.".into());
@@ -519,8 +527,9 @@ fn delete_model(app: tauri::AppHandle, id: String) -> Result<(), String> {
         }
         return hub::remove(&s.root, &id);
     }
+    speech::remove_encoder(&s.root, &id)?;
     let p = speech::model_path(&s.root, &id)?;
-    if p.exists() {
+    if !neural && p.exists() {
         std::fs::remove_file(p).map_err(|e| e.to_string())?;
     }
     Ok(())

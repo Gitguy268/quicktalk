@@ -33,3 +33,9 @@ A separate live integration test passed: queried `ggerganov/whisper.cpp`, pinned
 The opt-in network test is ignored during normal offline tests. Run it with `cargo test --manifest-path src-tauri/Cargo.toml real_hugging_face_import -- --ignored --nocapture`; set `QUICKTALK_TEST_WAV` to the whisper.cpp JFK WAV fixture to include the engine transcription assertion.
 
 The import panel was inspected in the browser preview. Native Tauri UI import clicks and gated/private repository credentials remain untested. Imports use the shared Rust backend across platforms; Windows and Linux builds have not been executed here. Arbitrary Hugging Face architectures are not supported by the bundled Whisper runtime.
+
+## Neural Engine validation
+
+Measured on 25 December 2026 on a MacBook Air M4, with the arguments QuickTalk uses. The README table has the medians of three runs after a pause, on 30 seconds of clean English speech. Over 90 seconds of that speech the word error rate was the same or lower with the Neural Engine for all four models (Light 8.1% and 8.1%, Everyday 6.3% and 5.7%, Precise 6.6% and 5.1%, Studio 6.3% and 6.3%).
+
+The opt-in test `real_encoder_download` downloads the Light model and its Neural Engine file, checks that a cancelled download leaves nothing behind, and transcribes the JFK sample with and without the file. The speech engine inside the built app was run the same way. The buttons were clicked in a browser with a stand-in backend, not in the native window. Other Apple chips were not tested.
