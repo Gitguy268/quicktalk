@@ -20,8 +20,8 @@ jobs:
         with:
           node-version: '22'
           cache: npm
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: src-tauri
       - if: runner.os == 'Linux'
@@ -56,7 +56,7 @@ jobs:
           cp bundle/deb/*.deb packaging/flatpak/quicktalk.deb
           git clone https://github.com/flathub/shared-modules packaging/flatpak/shared-modules
           git -C packaging/flatpak/shared-modules checkout --detach e69357f3b96c2572456b5a371e4b973d98fdd284
-      - uses: flatpak/flatpak-github-actions/flatpak-builder@v6
+      - uses: flatpak/flatpak-github-actions/flatpak-builder@79327416609af08178ad73b352877e51450790b3 # v6
         with:
           manifest-path: packaging/flatpak/io.github.gitguy268.quicktalk.yml
           bundle: io.github.gitguy268.quicktalk.flatpak
