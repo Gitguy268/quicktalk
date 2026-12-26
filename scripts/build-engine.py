@@ -12,6 +12,8 @@ if not source.exists():
 run(['git','-C',source,'checkout','--detach',revision])
 args=['cmake','-S',source,'-B',build,'-DCMAKE_BUILD_TYPE=Release','-DBUILD_SHARED_LIBS=OFF','-DWHISPER_BUILD_TESTS=OFF','-DGGML_NATIVE=OFF','-DGGML_METAL=OFF']
 if platform.system()=='Darwin':args+=['-DCMAKE_OSX_DEPLOYMENT_TARGET=14.0']
+# Uses the Neural Engine for models that have a Core ML encoder next to them.
+if platform.system()=='Darwin' and platform.machine()=='arm64':args+=['-DWHISPER_COREML=ON','-DWHISPER_COREML_ALLOW_FALLBACK=ON']
 run(args)
 run(['cmake','--build',build,'--config','Release','--parallel','4','--target','whisper-cli'])
 suffix='.exe' if os.name=='nt' else ''

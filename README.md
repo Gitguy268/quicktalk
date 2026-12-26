@@ -66,6 +66,21 @@ Press **Command/Ctrl + Shift + Space** to start and stop dictation. The shortcut
 
 Import accepts **16-bit PCM WAV** audio. Export supports Markdown (including Obsidian), text, SRT, and JSON. A recording’s JSON includes its timestamped original segments. Edited transcript text does not rewrite original segment timing.
 
+## Neural Engine
+
+On an Apple silicon Mac, each downloaded built-in model has a **Use Neural Engine** button under Settings → Speech models. It downloads a second file for that model, and the heaviest part of the recognition then runs on the Neural Engine instead of the processor. **Stop using Neural Engine** removes the file again, and so does removing the model.
+
+| Model | Extra download | 30 seconds of speech, processor | With Neural Engine |
+|---|---|---|---|
+| Light | 15 MB | 0.8 s | 0.7 s |
+| Everyday | 38 MB | 1.2 s | 0.9 s |
+| Precise | 163 MB | 3.2 s | 2.4 s |
+| Studio | 1.2 GB | 7.2 s | 2.8 s |
+
+Measured on a MacBook Air M4, including loading the model.
+
+The first transcription after the download takes longer (about 23 seconds with Studio), because macOS prepares the file. The words can differ slightly from those without it. Models imported from Hugging Face stay on the processor.
+
 ## Hugging Face models
 
 Open **Settings → Speech models → From Hugging Face**. Paste a model repository URL or `owner/name`, choose **Find model files**, select a Whisper GGML `.bin` file, then **Download & use**. The imported model is selected for both dictation and meetings and stays available offline after restarting QuickTalk. Select another model before removing an active import.
@@ -112,7 +127,7 @@ npm run tauri -- dev
 npm run tauri -- build
 ```
 
-The engine is pinned to commit `231638a0717b7822784297e5980965ffcec05810`. The portable build uses CPU inference, four worker threads, and separate processes that exit after each chunk. No GPU is required. Model files remain outside the app bundle.
+The engine is pinned to commit `231638a0717b7822784297e5980965ffcec05810`. The portable build uses CPU inference, four worker threads, and separate processes that exit after each chunk. No GPU is required. On Apple silicon it is built with Core ML, for the optional Neural Engine files. Model files remain outside the app bundle.
 
 Build automation covers Apple Silicon, Intel macOS, Windows x64, and Linux x64. CI configuration is not evidence of a completed Windows/Linux test run. Test actual microphone, focus, shortcuts, system audio, and insertion on each OS before publishing a stable release. Signing/notarization requires your credentials.
 
