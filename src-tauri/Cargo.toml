@@ -2,13 +2,16 @@
 name = "quicktalk"
 version = "0.1.0"
 edition = "2021"
+rust-version = "1.89"
 license = "MIT"
-[build-dependencies]
-tauri-build = { version = "2", features = [] }
+description = "Local-first dictation and meeting notes"
+homepage = "https://github.com/Gitguy268/quicktalk"
+
 [dependencies]
-tauri = { version = "2", features = ["tray-icon", "image-png"] }
-tauri-plugin-global-shortcut = "2"
-tauri-plugin-single-instance = "2"
+cpui = "=0.4.3"
+cpui-desktop = "=0.4.3"
+dirs = "6"
+global-hotkey = "0.8"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 cpal = "0.15"
@@ -18,9 +21,7 @@ reqwest = { version = "0.12", features = ["json", "blocking", "multipart", "rust
 sha2 = "0.10"
 uuid = { version = "1", features = ["v4"] }
 chrono = { version = "0.4", features = ["serde"] }
-arboard = "3"
 keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service"] }
-rfd = "0.15"
 [profile.release]
 lto = true
 codegen-units = 1
@@ -34,3 +35,44 @@ open = "5"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSWorkspace", "NSRunningApplication", "libc"] }
+
+[dev-dependencies]
+cpui-test = "=0.4.3"
+
+# Debug builds are too slow to animate unless dependencies are optimized.
+[profile.dev.package."*"]
+opt-level = 2
+
+# Installers: `cargo packager --release`. The product name and identifier are those of the earlier
+# Tauri builds, so an installer replaces them and the data stays where it is.
+[package.metadata.packager]
+product-name = "QuickTalk"
+identifier = "app.quicktalk.desktop"
+category = "Productivity"
+before-packaging-command = "cargo build --release --locked"
+icons = ["icons/32x32.png", "icons/64x64.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.png", "icons/icon.icns", "icons/icon.ico"]
+resources = [
+    { src = "binaries", target = "binaries" },
+    { src = "../THIRD_PARTY_NOTICES.md", target = "THIRD_PARTY_NOTICES.md" },
+    { src = "../licenses", target = "licenses" },
+]
+
+[package.metadata.packager.macos]
+minimum-system-version = "14.0"
+info-plist-path = "Info.plist"
+
+[package.metadata.packager.deb]
+package-name = "quick-talk"
+depends = ["libx11-6", "libx11-xcb1", "libxcb1", "libxkbcommon0", "libxkbcommon-x11-0", "libwayland-client0", "fontconfig", "libasound2t64 | libasound2", "libdbus-1-3", "libxdo3"]
+
+[package.metadata.generate-rpm]
+name = "quick-talk"
+assets = [
+    { source = "target/release/quicktalk", dest = "/usr/bin/quicktalk", mode = "755" },
+    { source = "binaries/whisper-cli", dest = "/usr/lib/quicktalk/binaries/whisper-cli", mode = "755" },
+    { source = "binaries/speaker-analysis.py", dest = "/usr/lib/quicktalk/binaries/speaker-analysis.py", mode = "644" },
+    { source = "../THIRD_PARTY_NOTICES.md", dest = "/usr/lib/quicktalk/THIRD_PARTY_NOTICES.md", mode = "644", doc = true },
+    { source = "../licenses/*", dest = "/usr/lib/quicktalk/licenses/", mode = "644", doc = true },
+    { source = "../packaging/flatpak/io.github.gitguy268.quicktalk.desktop", dest = "/usr/share/applications/io.github.gitguy268.quicktalk.desktop", mode = "644" },
+    { source = "icons/128x128.png", dest = "/usr/share/icons/hicolor/128x128/apps/io.github.gitguy268.quicktalk.png", mode = "644" },
+]

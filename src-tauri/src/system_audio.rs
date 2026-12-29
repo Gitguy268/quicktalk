@@ -12,10 +12,12 @@ pub enum Capture {
     Native(crate::audio::Recording),
 }
 impl Capture {
-    pub fn start(app: &tauri::AppHandle, path: PathBuf) -> Result<Self, String> {
+    pub fn start(app: &crate::Handle, path: PathBuf) -> Result<Self, String> {
+        #[cfg(not(windows))]
+        let _ = app;
         #[cfg(target_os = "macos")]
         {
-            let mut child = Command::new(crate::speech::binary(app, "quicktalk-system-audio")?)
+            let mut child = Command::new(crate::speech::binary("quicktalk-system-audio")?)
                 .arg(&path)
                 .stdin(Stdio::piped())
                 .stdout(Stdio::piped())
@@ -45,7 +47,6 @@ impl Capture {
         }
         #[cfg(target_os = "linux")]
         {
-            let _ = app;
             let mut child=Command::new("parec").args(["--device=@DEFAULT_MONITOR@","--raw","--rate=16000","--channels=1","--format=s16le"]).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|_|"Install PulseAudio utilities (parec) to capture computer audio through PulseAudio or PipeWire-Pulse.")?;
             let mut stdout = child.stdout.take().unwrap();
             let worker = std::thread::spawn(move || {

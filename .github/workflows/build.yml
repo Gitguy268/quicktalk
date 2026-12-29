@@ -16,26 +16,44 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: '22'
-          cache: npm
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          components: clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: src-tauri
       - if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev librsvg2-dev libayatana-appindicator3-dev libasound2-dev libxkbcommon-dev libdbus-1-dev patchelf
-      - run: npm ci
+        run: sudo apt-get update && sudo apt-get install -y build-essential file libxdo-dev libasound2-dev libdbus-1-dev pkg-config
       - run: python scripts/build-engine.py
-      - run: npm run check
+      - run: cargo clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets -- -D warnings
       - run: cargo test --manifest-path src-tauri/Cargo.toml --locked
-      - run: npm run tauri -- build
+      - run: cargo install cargo-packager --version 0.11.8 --locked
+      - name: Build the installers
+        shell: bash
+        working-directory: src-tauri
+        run: |
+          case "$RUNNER_OS" in
+            macOS) formats=dmg ;;
+            Windows) formats=nsis,wix ;;
+            Linux) formats=deb,appimage ;;
+          esac
+          cargo packager --release --formats "$formats"
+          mkdir -p target/installers
+          # The .deb and .AppImage are named after the program; the download names stay as they were.
+          for f in target/release/[Qq]uick[Tt]alk_*.{dmg,exe,msi,deb,AppImage}; do
+            [ -e "$f" ] || continue
+            name=$(basename "$f")
+            cp "$f" "target/installers/QuickTalk_${name#*_}"
+          done
+      - if: runner.os == 'Linux'
+        working-directory: src-tauri
+        run: |
+          cargo install cargo-generate-rpm --version 0.21.1 --locked
+          cargo generate-rpm -o target/installers/QuickTalk-0.1.0-1.x86_64.rpm
       - uses: actions/upload-artifact@v7
         with:
           name: QuickTalk-${{ matrix.os }}
-          path: |
-            src-tauri/target/release/bundle/**
+          path: src-tauri/target/installers/*
           if-no-files-found: error
 
   flatpak:
@@ -51,17 +69,17 @@ jobs:
         with:
           name: QuickTalk-ubuntu-24.04
           path: bundle
-      - name: Put the .deb and Flathub's shared modules next to the manifest
-        run: |
-          cp bundle/deb/*.deb packaging/flatpak/quicktalk.deb
-          git clone https://github.com/flathub/shared-modules packaging/flatpak/shared-modules
-          git -C packaging/flatpak/shared-modules checkout --detach e69357f3b96c2572456b5a371e4b973d98fdd284
+      - run: cp bundle/*.deb packaging/flatpak/quicktalk.deb
       - uses: flatpak/flatpak-github-actions/flatpak-builder@79327416609af08178ad73b352877e51450790b3 # v6
         with:
           manifest-path: packaging/flatpak/io.github.gitguy268.quicktalk.yml
           bundle: io.github.gitguy268.quicktalk.flatpak
           artifact-name: flatpak
           cache: false
+      - name: Check that the runtime has every library the app needs
+        run: |
+          flatpak build flatpak_app ldd /app/bin/quicktalk | tee libs.txt
+          ! grep 'not found' libs.txt
       - run: appstreamcli validate --no-net --explain packaging/flatpak/io.github.gitguy268.quicktalk.metainfo.xml
 
   release:
@@ -81,8 +99,8 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           mkdir out
-          cp art/QuickTalk-macos-15/dmg/*.dmg art/QuickTalk-macos-15-intel/dmg/*.dmg art/flatpak/*.flatpak out/
-          cp art/QuickTalk-ubuntu-24.04/deb/*.deb art/QuickTalk-ubuntu-24.04/appimage/*.AppImage out/ 2>/dev/null || true
+          cp art/QuickTalk-macos-15/*.dmg art/QuickTalk-macos-15-intel/*.dmg art/flatpak/*.flatpak out/
+          cp art/QuickTalk-ubuntu-24.04/*.deb art/QuickTalk-ubuntu-24.04/*.AppImage out/
           (cd out && sha256sum * > SHA256SUMS && cat SHA256SUMS)
           if gh release view "$TAG" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
             gh release upload "$TAG" out/* --clobber -R "$GITHUB_REPOSITORY"

@@ -1,3 +1,4 @@
+use crate::{Event, Handle};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use std::{
     path::PathBuf,
@@ -8,7 +9,6 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
-use tauri::Emitter;
 
 pub struct Recording {
     pub stop: Arc<AtomicBool>,
@@ -25,7 +25,7 @@ pub fn devices() -> Result<Vec<String>, String> {
 pub fn start(
     path: PathBuf,
     device_name: String,
-    app: tauri::AppHandle,
+    app: Handle,
     id: String,
 ) -> Result<Recording, String> {
     let stop = Arc::new(AtomicBool::new(false));
@@ -142,7 +142,7 @@ pub fn start(
                                 .sum::<f64>()
                                 / data.len().max(1) as f64)
                                 .sqrt();
-                            let _ = app.emit("level", level);
+                            app.emit(Event::Level(level as f32));
                             meter = Instant::now();
                         }
                         for sample in data {

@@ -1,3 +1,4 @@
+use crate::{Event, Handle};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{
@@ -7,7 +8,6 @@ use std::{
     sync::atomic::{AtomicBool, Ordering},
     time::Duration,
 };
-use tauri::{Emitter, Manager};
 pub const MODELS: &[(&str, &str)] = &[
     ("tiny", "ggml-tiny-q5_1.bin"),
     ("base", "ggml-base-q5_1.bin"),
@@ -22,18 +22,14 @@ pub fn model_path(root: &Path, id: &str) -> Result<PathBuf, String> {
     }
 }
 
-pub fn binary(app: &tauri::AppHandle, name: &str) -> Result<PathBuf, String> {
+pub fn binary(name: &str) -> Result<PathBuf, String> {
     let name = if cfg!(windows) {
         format!("{name}.exe")
     } else {
         name.into()
     };
     let candidates = [
-        app.path()
-            .resource_dir()
-            .map_err(|e| e.to_string())?
-            .join("binaries")
-            .join(&name),
+        crate::resource_dir().join("binaries").join(&name),
         PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("binaries")
             .join(&name),
@@ -160,7 +156,7 @@ pub fn download(
     result
 }
 pub fn transcribe(
-    app: &tauri::AppHandle,
+    app: &Handle,
     root: &Path,
     path: &Path,
     model: &str,
@@ -172,7 +168,7 @@ pub fn transcribe(
     if !model.exists() {
         return Err("Download a speech model in Settings first.".into());
     }
-    let engine = binary(app, "whisper-cli")?;
+    let engine = binary("whisper-cli")?;
     let mut reader = hound::WavReader::open(path).map_err(|e| e.to_string())?;
     let spec = reader.spec();
     if spec.sample_format != hound::SampleFormat::Int || spec.bits_per_sample != 16 {
@@ -285,7 +281,9 @@ pub fn transcribe(
                 }
             }
             offset += mono.len();
-            let _=app.emit("progress",json!({"message":"Transcribing locally","fraction":(offset as f64/total.max(1) as f64).min(1.)}));
+            app.emit(Event::Progress(
+                (offset as f64 / total.max(1) as f64).min(1.),
+            ));
         }
         Ok((texts.join(" "), Value::Array(segments)))
     })();
@@ -294,7 +292,7 @@ pub fn transcribe(
 }
 
 pub fn transcribe_cloud(
-    app: &tauri::AppHandle,
+    app: &Handle,
     root: &Path,
     path: &Path,
     endpoint: &str,
@@ -374,10 +372,7 @@ pub fn transcribe_cloud(
             );
             texts.push(text);
             offset += duration;
-            let _ = app.emit(
-                "progress",
-                json!({"message":"Transcribing with your cloud provider","fraction":0}),
-            );
+            app.emit(Event::Progress(0.));
         }
         Ok((texts.join(" "), Value::Array(segments)))
     })();

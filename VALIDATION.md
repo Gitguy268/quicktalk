@@ -1,4 +1,22 @@
-# Validation — 2026-10-24
+# Validation
+
+## CPUI interface — 2026-12-29
+
+The Svelte interface in a Tauri web view was replaced by one drawn with CPUI. MacBook Air M4, macOS 27.3, Rust 1.101. Both release builds were started five times in turn with the same 300 recordings, and measured four seconds after the window appeared. Helper processes of the web view are included.
+
+| | Tauri 0.1.0 | CPUI |
+|---|---|---|
+| Memory with the window open | 140 MB | 35 MB |
+| Time to the window (median) | 269 ms | 230 ms |
+| Size of QuickTalk.app | 11.4 MiB | 9.6 MiB |
+
+The first CPUI start after a build took 465 ms. For the old version the time is until the window, not until its page had loaded.
+
+The interface tests drive the real screens without a window: every page, keyboard use, saving settings, a refused shortcut, search, editing, deleting and hold to talk with a stand-in for the microphone. The opt-in tests that download a model and transcribe the JFK sample passed. The old version's database opened in the new one. The recording pill was seen on top of another app without taking the focus.
+
+Not tried by hand: the microphone, dictating into another app, hold to talk with real keys, calendars, and anything on Windows and Linux beyond the automated tests.
+
+## Tauri version — 2026-10-24
 
 Environment: Apple Silicon macOS 27.0.1; Node 26.12.1; Rust 1.99.1; Apple command-line tools.
 
