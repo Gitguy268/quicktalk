@@ -1,12 +1,15 @@
 #[cfg(target_os = "linux")]
 use std::io::Read;
+#[cfg(target_os = "macos")]
+use std::io::{BufRead, BufReader, Write};
+use std::path::PathBuf;
+#[cfg(not(windows))]
 use std::{
-    io::{BufRead, BufReader, Write},
-    path::PathBuf,
     process::{Child, Command, Stdio},
     time::Duration,
 };
 pub enum Capture {
+    #[cfg(not(windows))]
     Process(Child, Option<std::thread::JoinHandle<Result<(), String>>>),
     #[cfg(windows)]
     Native(crate::audio::Recording),
@@ -83,6 +86,7 @@ impl Capture {
     }
     pub fn stop(self) -> Result<(), String> {
         match self {
+            #[cfg(not(windows))]
             Self::Process(mut child, worker) => {
                 #[cfg(target_os = "macos")]
                 if let Some(mut stdin) = child.stdin.take() {

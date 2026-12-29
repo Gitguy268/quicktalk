@@ -163,7 +163,6 @@ pub struct Main {
 pub fn options(app: &Handle) -> Options {
     let theme = app.state().settings.lock().unwrap().theme.clone();
     let options = Options::new("QuickTalk")
-        .app_id("quicktalk")
         .size(1040, 740)
         .min_size(760, 580)
         .integrated_title_bar(true)
