@@ -23,7 +23,7 @@ jobs:
         with:
           workspaces: src-tauri
       - if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y build-essential file libxdo-dev libasound2-dev libdbus-1-dev pkg-config
+        run: sudo apt-get update && sudo apt-get install -y build-essential file xvfb libxdo-dev libasound2-dev libdbus-1-dev pkg-config
       - run: python scripts/build-engine.py
       - run: cargo clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets -- -D warnings
       - run: cargo test --manifest-path src-tauri/Cargo.toml --locked
@@ -61,6 +61,18 @@ jobs:
         run: |
           cargo install cargo-generate-rpm --version 0.21.1 --locked
           cargo generate-rpm -o target/installers/QuickTalk-0.1.0-1.x86_64.rpm
+      - name: Start the app from its installers
+        if: runner.os == 'Linux'
+        working-directory: src-tauri/target/installers
+        shell: bash
+        run: |
+          chmod +x *.AppImage
+          sudo apt-get install -y ./*.deb
+          # 124 says it was still open after ten seconds.
+          for app in quicktalk "./$(ls *.AppImage) --appimage-extract-and-run"; do
+            code=0; xvfb-run -a timeout 10 $app || code=$?
+            [ $code = 124 ] || { echo "::error::$app stopped with code $code"; exit 1; }
+          done
       - uses: actions/upload-artifact@v7
         with:
           name: QuickTalk-${{ matrix.os }}
