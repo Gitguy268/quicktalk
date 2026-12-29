@@ -56,7 +56,8 @@ fn app() -> (Harness<Main>, Folder) {
 /// Draws until the threads behind the interface have made `ready` true.
 fn until(ui: &mut Harness<Main>, ready: impl Fn(&Main) -> bool) {
     for _ in 0..500 {
-        ui.settle();
+        // Not `settle`: a spinner can be turning while the threads are at work.
+        ui.frame();
         if ready(&ui.app) {
             ui.settle();
             return;
@@ -236,7 +237,7 @@ fn letting_go_of_the_shortcut_finishes_only_with_hold_to_talk() {
         m.entries
             .iter()
             .any(|e| e.id == "hold" && e.status == "failed")
+            && m.phase == Phase::Idle
     });
     assert!(stop.load(Ordering::Relaxed));
-    assert_eq!(ui.app.phase, Phase::Idle);
 }
