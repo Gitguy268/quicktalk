@@ -20,7 +20,7 @@ modules:
     buildsystem: simple
     build-commands:
       - make PREFIX=/app LDCONFIG=true install
-      - install -Dm644 COPYRIGHT /app/share/licenses/io.github.gitguy268.quicktalk/xdotool
+      - install -Dm644 COPYRIGHT /app/share/licenses/io.github.gitguy268.quicktalk/xdotool/COPYRIGHT
     cleanup: [/include, /man, /lib/pkgconfig]
     sources:
       - type: archive

@@ -101,7 +101,10 @@ jobs:
           cache: false
       - name: Check that the runtime has every library the app needs
         run: |
-          flatpak build flatpak_app ldd /app/bin/quicktalk | tee libs.txt
+          # Loaded when the window opens, so ldd does not list them.
+          flatpak build flatpak_app sh -c 'cd /usr/lib/x86_64-linux-gnu && ls libX11.so.6 libX11-xcb.so.1 libXcursor.so.1 libXi.so.6 libxkbcommon.so.0 libxkbcommon-x11.so.0 libwayland-client.so.0 libfontconfig.so.1'
+          flatpak build flatpak_app ldd /app/bin/quicktalk > libs.txt
+          cat libs.txt
           ! grep 'not found' libs.txt
       - run: appstreamcli validate --no-net --explain packaging/flatpak/io.github.gitguy268.quicktalk.metainfo.xml
 
