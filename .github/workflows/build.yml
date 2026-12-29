@@ -47,6 +47,8 @@ jobs:
             Linux) formats=deb,appimage ;;
           esac
           cargo packager --release --formats "$formats"
+          # The build cache can bring back the installers of an earlier version.
+          rm -rf target/installers
           mkdir -p target/installers
           # The .deb and .AppImage are named after the program; the download names stay as they were.
           for f in target/release/[Qq]uick[Tt]alk_*.{dmg,exe,msi,deb,AppImage}; do
