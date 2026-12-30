@@ -1,3 +1,4 @@
+use crate::{Event, Handle};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use std::{
     path::PathBuf,
@@ -8,15 +9,34 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
-use tauri::Emitter;
 
 pub struct Recording {
     pub stop: Arc<AtomicBool>,
     pub handle: thread::JoinHandle<Result<f64, String>>,
     pub id: String,
 }
-pub fn devices() -> Result<Vec<String>, String> {
+fn host() -> cpal::Host {
+    // On Windows cpal keeps one system object for the whole program, which breaks when the thread
+    // that made it ends. This thread never ends.
+    #[cfg(windows)]
+    {
+        static ONCE: std::sync::Once = std::sync::Once::new();
+        ONCE.call_once(|| {
+            let (made, wait) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                let _ = cpal::default_host().input_devices().map(drop);
+                let _ = made.send(());
+                loop {
+                    std::thread::park();
+                }
+            });
+            let _ = wait.recv();
+        });
+    }
     cpal::default_host()
+}
+pub fn devices() -> Result<Vec<String>, String> {
+    host()
         .input_devices()
         .map_err(|e| e.to_string())?
         .map(|d| d.name().map_err(|e| e.to_string()))
@@ -25,7 +45,7 @@ pub fn devices() -> Result<Vec<String>, String> {
 pub fn start(
     path: PathBuf,
     device_name: String,
-    app: tauri::AppHandle,
+    app: Handle,
     id: String,
 ) -> Result<Recording, String> {
     let stop = Arc::new(AtomicBool::new(false));
@@ -33,7 +53,7 @@ pub fn start(
     let (ready_tx, ready_rx) = mpsc::channel();
     let handle = thread::spawn(move || {
         let run = || -> Result<f64, String> {
-            let host = cpal::default_host();
+            let host = host();
             let system = device_name == "__system__";
             let device = if system {
                 host.default_output_device()
@@ -142,7 +162,7 @@ pub fn start(
                                 .sum::<f64>()
                                 / data.len().max(1) as f64)
                                 .sqrt();
-                            let _ = app.emit("level", level);
+                            app.emit(Event::Level(level as f32));
                             meter = Instant::now();
                         }
                         for sample in data {

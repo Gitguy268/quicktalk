@@ -159,11 +159,11 @@ pub fn inspect(input: &str, revision: &str, token: &str) -> Result<Repository, S
             let candidate = name.ends_with(".bin")
                 && !name
                     .split('/')
-                    .last()
+                    .next_back()
                     .unwrap_or("")
                     .starts_with("pytorch_model");
             let compatible =
-                candidate && sha256.is_some() && size >= 48 && size <= 8 * 1024 * 1024 * 1024;
+                candidate && sha256.is_some() && (48..=8 * 1024 * 1024 * 1024).contains(&size);
             let reason = if !candidate {
                 "Needs a different runtime. Choose a whisper.cpp GGML .bin conversion."
             } else if sha256.is_none() {
@@ -252,8 +252,10 @@ fn whisper_header(header: &[u8]) -> bool {
         return false;
     }
     let n: Vec<i32> = header[..48]
-        .chunks_exact(4)
-        .map(|b| i32::from_le_bytes(b.try_into().unwrap()))
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|b| i32::from_le_bytes(*b))
         .collect();
     n[0] == 0x67676d6c
         && (50000..=60000).contains(&n[1])

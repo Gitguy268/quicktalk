@@ -1,21 +1,26 @@
 #[cfg(target_os = "linux")]
 use std::io::Read;
+#[cfg(target_os = "macos")]
+use std::io::{BufRead, BufReader, Write};
+use std::path::PathBuf;
+#[cfg(not(windows))]
 use std::{
-    io::{BufRead, BufReader, Write},
-    path::PathBuf,
     process::{Child, Command, Stdio},
     time::Duration,
 };
 pub enum Capture {
+    #[cfg(not(windows))]
     Process(Child, Option<std::thread::JoinHandle<Result<(), String>>>),
     #[cfg(windows)]
     Native(crate::audio::Recording),
 }
 impl Capture {
-    pub fn start(app: &tauri::AppHandle, path: PathBuf) -> Result<Self, String> {
+    pub fn start(app: &crate::Handle, path: PathBuf) -> Result<Self, String> {
+        #[cfg(not(windows))]
+        let _ = app;
         #[cfg(target_os = "macos")]
         {
-            let mut child = Command::new(crate::speech::binary(app, "quicktalk-system-audio")?)
+            let mut child = Command::new(crate::speech::binary("quicktalk-system-audio")?)
                 .arg(&path)
                 .stdin(Stdio::piped())
                 .stdout(Stdio::piped())
@@ -45,7 +50,6 @@ impl Capture {
         }
         #[cfg(target_os = "linux")]
         {
-            let _ = app;
             let mut child=Command::new("parec").args(["--device=@DEFAULT_MONITOR@","--raw","--rate=16000","--channels=1","--format=s16le"]).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|_|"Install PulseAudio utilities (parec) to capture computer audio through PulseAudio or PipeWire-Pulse.")?;
             let mut stdout = child.stdout.take().unwrap();
             let worker = std::thread::spawn(move || {
@@ -82,6 +86,7 @@ impl Capture {
     }
     pub fn stop(self) -> Result<(), String> {
         match self {
+            #[cfg(not(windows))]
             Self::Process(mut child, worker) => {
                 #[cfg(target_os = "macos")]
                 if let Some(mut stdin) = child.stdin.take() {

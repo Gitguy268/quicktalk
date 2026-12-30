@@ -1,12 +1,12 @@
 # QuickTalk
 
-A quiet place for your voice. Local-first desktop dictation and meeting notes, built with Rust, Tauri 2, and Svelte 5.
+A quiet place for your voice. Local-first desktop dictation and meeting notes, built with Rust and [CPUI](https://github.com/DEEIX-AI/cpui).
 
 **Project page:** [gitguy268.github.io/quicktalk](https://gitguy268.github.io/quicktalk/) · [quicktalk-pied.vercel.app](https://quicktalk-pied.vercel.app)
 
 ## Run it locally, step by step
 
-1. **Install** [Node.js](https://nodejs.org) 22 or newer, current stable [Rust](https://rustup.rs), Python 3, Git, CMake and a C++ toolchain. macOS also needs Apple's command line tools.
+1. **Install** current stable [Rust](https://rustup.rs), Python 3, Git, CMake and a C++ toolchain. macOS also needs Apple's command line tools.
 
 2. **Get the code:**
 
@@ -15,17 +15,16 @@ A quiet place for your voice. Local-first desktop dictation and meeting notes, b
    cd quicktalk
    ```
 
-3. **Install the dependencies and build the speech engine:**
+3. **Build the speech engine:**
 
    ```sh
-   npm ci
    python3 scripts/build-engine.py
    ```
 
 4. **Start it:**
 
    ```sh
-   npm run tauri -- dev
+   cargo run --release --manifest-path src-tauri/Cargo.toml
    ```
 
 5. **In the app,** choose Settings → Speech models → Everyday → Download, then press `Cmd/Ctrl+Shift+Space` to dictate.
@@ -116,15 +115,14 @@ Enable **Keep original audio** before recording. Open the meeting transcript and
 
 ## Build
 
-Requirements: Node.js 22+, current stable Rust, Python 3, Git, CMake, and a C++ toolchain. macOS needs Apple command-line tools; Windows needs MSVC build tools and WebView2; Linux needs WebKitGTK 4.1, GTK, ALSA, libxkbcommon, libdbus, and AppIndicator development packages (see CI).
+Requirements: current stable Rust, Python 3, Git, CMake, and a C++ toolchain. macOS needs Apple command-line tools; Windows needs MSVC build tools; Linux needs the ALSA, libdbus and libxdo development packages (see CI).
 
 ```sh
-npm ci
 python3 scripts/build-engine.py
-npm run check
 cargo test --manifest-path src-tauri/Cargo.toml
-npm run tauri -- dev
-npm run tauri -- build
+cargo run --release --manifest-path src-tauri/Cargo.toml
+cargo install cargo-packager --version 0.11.8 --locked
+(cd src-tauri && cargo packager --release)
 ```
 
 The engine is pinned to commit `231638a0717b7822784297e5980965ffcec05810`. The portable build uses CPU inference, four worker threads, and separate processes that exit after each chunk. No GPU is required. On Apple silicon it is built with Core ML, for the optional Neural Engine files. Model files remain outside the app bundle.
@@ -137,9 +135,9 @@ On X11, install `xdotool` for target-window detection. On Wayland, configure a d
 
 ## Resource behavior
 
-Audio capture uses a bounded queue and writes to disk. Transcription reads 30-second chunks and launches an isolated model worker for each chunk; this limits memory at the cost of repeated model startup. Models are unloaded immediately after processing. Silence is skipped. Windows hidden in the tray currently retain their webview, so the idle-memory target must be measured with that included.
+Audio capture uses a bounded queue and writes to disk. Transcription reads 30-second chunks and launches an isolated model worker for each chunk; this limits memory at the cost of repeated model startup. Models are unloaded immediately after processing. Silence is skipped. Closing the window to the tray frees it. With 300 recordings and the window open, QuickTalk used 35 MB on a MacBook Air M4; the earlier version with a web view used 140 MB.
 
-Targets: under 150 MB idle and approximately 1 GB during compact-model transcription. These are targets, not guaranteed results. Large speech models, speaker analysis, and local language models exceed the compact-mode budget. See VALIDATION.md for measured results and remaining checks.
+Targets: under 50 MB idle and approximately 1 GB during compact-model transcription. These are targets, not guaranteed results. Large speech models, speaker analysis, and local language models exceed the compact-mode budget. See VALIDATION.md for measured results and remaining checks.
 
 ## Current boundaries
 
@@ -147,6 +145,6 @@ This is a 0.1 development build, not a claim of complete Wispr Flow/Granola pari
 
 ## Contributing
 
-Run the frontend check, production build, and Rust tests before submitting changes. Keep recording/transcription work off the UI thread, never silently upload local audio, and add regression coverage for data-loss or concurrency fixes. Do not put API keys, model files, recordings, or proprietary research output into commits.
+Run clippy and the tests before submitting changes; the interface tests need no window. Keep recording/transcription work off the UI thread, never silently upload local audio, and add regression coverage for data-loss or concurrency fixes. Do not put API keys, model files, recordings, or proprietary research output into commits.
 
 Original QuickTalk code is MIT licensed. See THIRD_PARTY_NOTICES.md for dependencies and research boundaries.

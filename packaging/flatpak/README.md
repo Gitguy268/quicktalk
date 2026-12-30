@@ -14,9 +14,10 @@ flatpak run io.github.gitguy268.quicktalk
 Build it yourself on Ubuntu 24.04 (x86_64), from the repo root:
 
 ```sh
-python3 scripts/build-engine.py && npm ci && npm run tauri -- build --bundles deb
-cp src-tauri/target/release/bundle/deb/*.deb packaging/flatpak/quicktalk.deb
-git clone https://github.com/flathub/shared-modules packaging/flatpak/shared-modules
+python3 scripts/build-engine.py
+cargo install cargo-packager --version 0.11.8 --locked
+(cd src-tauri && cargo packager --release --formats deb)
+cp src-tauri/target/release/*.deb packaging/flatpak/quicktalk.deb
 cd packaging/flatpak
 flatpak-builder --user --install-deps-from=flathub --force-clean --repo=repo build io.github.gitguy268.quicktalk.yml
 flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo repo quicktalk.flatpak io.github.gitguy268.quicktalk
